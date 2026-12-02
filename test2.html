@@ -73,6 +73,12 @@
       <button id="b-next">次のラリー</button>
     </div>
     <div>
+      <button onclick="showCam()">全体</button>
+      <button onclick="showCam(0, 0)">サイド</button>
+      <button onclick="showCam(0, 1)">エンド左</button>
+      <button onclick="showCam(1, 1)">エンド右</button>
+    </div>
+    <div>
       <button id="b-imp">選んだ動画を、端末内に取り込む</button>
       <button id="b-play">取り込んだ動画を再生</button>
       <button id="b-del">取り込んだ動画を全部消す</button>
@@ -206,6 +212,17 @@
         log("ボタン: 前のラリー");
       document.getElementById("b-next").onclick = () =>
         log("ボタン: 次のラリー");
+
+      // 4分割の動画の1マスだけを拡大して表示する（colとrow: 0=左・上、1=右・下。引数なしで全体に戻す）
+      function showCam(col, row) {
+        if (col === undefined) {
+          v.style.objectFit = "";
+          v.style.objectViewBox = "";
+          return;
+        }
+        v.style.objectFit = "cover";
+        v.style.objectViewBox = `inset(${row * 50}% ${(1 - col) * 50}% ${(1 - row) * 50}% ${col * 50}%)`;
+      }
 
       // 端末内のアプリ専用の保存領域（OPFS）に、選んだ動画をコピーする
       document.getElementById("b-imp").onclick = async () => {

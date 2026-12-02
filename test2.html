@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VBT スマホ版 確認ページ2</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        background: #0d1117;
+        color: #eee;
+        margin: 0;
+        padding: 10px;
+        font-size: 14px;
+      }
+      #fs {
+        position: relative;
+        background: #000;
+        margin-top: 8px;
+      }
+      video {
+        width: 100%;
+        display: block;
+        background: #000;
+      }
+      #panel {
+        position: absolute;
+        left: 8px;
+        top: 8px;
+        padding: 4px 8px;
+        background: rgba(26, 58, 92, 0.85);
+        border: 1px solid #7eb8f7;
+        color: #7eb8f7;
+        border-radius: 6px;
+        font-size: 12px;
+        pointer-events: none;
+      }
+      .ok {
+        color: #6bcf7f;
+      }
+      .ng {
+        color: #f77;
+      }
+      .wait {
+        color: #f7a040;
+      }
+      button {
+        padding: 10px 12px;
+        margin: 4px 4px 4px 0;
+        font-size: 13px;
+      }
+      #log {
+        font-family: monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        border-top: 1px solid #444;
+        margin-top: 8px;
+        padding-top: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>VBT スマホ版 確認ページ2</h3>
+    <input type="file" id="f" accept="video/*" multiple />
+    <div id="res"></div>
+    <div id="fs">
+      <video id="v" controls playsinline></video>
+      <div id="panel">情報パネルのテスト</div>
+    </div>
+    <div>
+      <button id="b-fs">全画面</button>
+      <button id="b-prev">前のラリー</button>
+      <button id="b-next">次のラリー</button>
+    </div>
+    <div>
+      <button id="b-imp">選んだ動画を、端末内に取り込む</button>
+      <button id="b-play">取り込んだ動画を再生</button>
+      <button id="b-del">取り込んだ動画を全部消す</button>
+    </div>
+    <div id="log"></div>
+    <script>
+      const res = document.getElementById("res");
+      const logEl = document.getElementById("log");
+      const v = document.getElementById("v");
+      let picked = null;
+
+      // 結果の1行を画面に足す。戻り値は、あとで内容を書き換える関数
+      function addRes(label, text, cls) {
+        const d = document.createElement("div");
+        const b = document.createElement("b");
+        b.textContent = label + "：";
+        const s = document.createElement("span");
+        d.append(b, s);
+        res.appendChild(d);
+        const set = (t, c) => {
+          s.textContent = t;
+          s.className = c;
+        };
+        set(text, cls);
+        return set;
+      }
+
+      // 操作の記録を、時刻つきで画面の先頭に足す
+      function log(msg) {
+        logEl.textContent =
+          new Date().toLocaleTimeString() +
+          " " +
+          msg +
+          "\n" +
+          logEl.textContent;
+      }
+
+      // 容量をMBの文字にする
+      function mb(n) {
+        return (n / 1048576).toFixed(1) + "MB";
+      }
+
+      addRes(
+        "origin",
+        location.origin + "（" + location.protocol + "）",
+        "wait",
+      );
+      addRes(
+        "安全な環境",
+        window.isSecureContext
+          ? "はい"
+          : "いいえ（OPFSは使えないかもしれない）",
+        window.isSecureContext ? "ok" : "ng",
+      );
+
+      // 保存領域の空きと、消されないようにする許可の状態を調べる
+      const setSt = addRes("保存領域", "確認中…", "wait");
+      (async () => {
+        try {
+          const e = await navigator.storage.estimate();
+          const p = navigator.storage.persist
+            ? await navigator.storage.persist()
+            : false;
+          setSt(
+            "上限 " +
+              mb(e.quota) +
+              " / 使用 " +
+              mb(e.usage) +
+              " / 永続化 " +
+              (p ? "許可" : "未許可"),
+            "ok",
+          );
+        } catch (err) {
+          setSt("調べられない（" + err + "）", "ng");
+        }
+      })();
+
+      // 動画を選んだとき：そのまま再生できるか、解像度と長さを表示する
+      document.getElementById("f").onchange = (e) => {
+        picked = [...e.target.files];
+        if (!picked.length) return;
+        const f = picked[0];
+        v.src = URL.createObjectURL(f);
+        log(
+          "選択: " +
+            picked.map((x) => x.name + "(" + mb(x.size) + ")").join(", "),
+        );
+      };
+      v.addEventListener("loadedmetadata", () => {
+        log(
+          "再生OK: " +
+            v.videoWidth +
+            "x" +
+            v.videoHeight +
+            " " +
+            v.duration.toFixed(1) +
+            "秒",
+        );
+      });
+      v.addEventListener("error", () =>
+        log("動画を再生できない（形式の問題かもしれない）"),
+      );
+
+      // メディアセッション：通知・ロック画面のボタン
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: "VBT確認",
+          artist: "テスト",
+        });
+        ["previoustrack", "nexttrack", "seekbackward", "seekforward"].forEach(
+          (name) => {
+            try {
+              navigator.mediaSession.setActionHandler(name, () =>
+                log("メディアセッション: " + name),
+              );
+            } catch (err) {
+              log("登録できない: " + name);
+            }
+          },
+        );
+      }
+
+      document.getElementById("b-fs").onclick = () => {
+        document
+          .getElementById("fs")
+          .requestFullscreen()
+          .then(() => log("全画面OK（パネルが見えるか確認）"))
+          .catch((e) => log("全画面NG " + e));
+      };
+      document.getElementById("b-prev").onclick = () =>
+        log("ボタン: 前のラリー");
+      document.getElementById("b-next").onclick = () =>
+        log("ボタン: 次のラリー");
+
+      // 端末内のアプリ専用の保存領域（OPFS）に、選んだ動画をコピーする
+      document.getElementById("b-imp").onclick = async () => {
+        if (!picked || !picked.length) {
+          log("先に動画を選んでください");
+          return;
+        }
+        try {
+          const root = await navigator.storage.getDirectory();
+          for (const f of picked) {
+            const t0 = performance.now();
+            const fh = await root.getFileHandle(f.name, { create: true });
+            const w = await fh.createWritable();
+            await f.stream().pipeTo(w);
+            log(
+              "取り込みOK: " +
+                f.name +
+                " " +
+                mb(f.size) +
+                "（" +
+                ((performance.now() - t0) / 1000).toFixed(1) +
+                "秒）",
+            );
+          }
+        } catch (err) {
+          log("取り込みNG: " + err);
+        }
+      };
+
+      // 取り込んだ動画の一覧を出して、1つ目を再生する（ページを開き直してから試すと、残っているか分かる）
+      document.getElementById("b-play").onclick = async () => {
+        try {
+          const root = await navigator.storage.getDirectory();
+          const names = [];
+          for await (const [name] of root.entries()) names.push(name);
+          log("取り込み済み: " + (names.join(", ") || "なし"));
+          if (!names.length) return;
+          const fh = await root.getFileHandle(names[0]);
+          const file = await fh.getFile();
+          v.src = URL.createObjectURL(file);
+          log("取り込み済みの " + names[0] + " を再生します");
+        } catch (err) {
+          log("再生NG: " + err);
+        }
+      };
+
+      // 取り込んだ動画を全部消す
+      document.getElementById("b-del").onclick = async () => {
+        try {
+          const root = await navigator.storage.getDirectory();
+          const names = [];
+          for await (const [name] of root.entries()) names.push(name);
+          for (const n of names) await root.removeEntry(n);
+          log("削除しました: " + names.length + "件");
+        } catch (err) {
+          log("削除NG: " + err);
+        }
+      };
+    </script>
+  </body>
+</html>
